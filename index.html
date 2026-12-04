@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>make.fun 奖金委托签名</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 20px 16px 40px; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f6f7f9; color: #1a1a1a; }
+  h1 { font-size: 20px; margin: 0 0 8px; }
+  p { font-size: 15px; line-height: 1.7; margin: 8px 0; }
+  .card { background: #fff; border-radius: 12px; padding: 16px; margin: 12px 0; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+  pre { white-space: pre-wrap; word-break: break-all; font-size: 13px; line-height: 1.6; background: #f0f1f3; border-radius: 8px; padding: 12px; margin: 8px 0 0; }
+  .warn { color: #b3261e; font-weight: 600; }
+  .ok { color: #137333; font-weight: 600; }
+  button { display: block; width: 100%; padding: 14px; font-size: 17px; font-weight: 600; color: #fff; background: #1a73e8; border: none; border-radius: 12px; margin: 12px 0; }
+  button:disabled { background: #9aa0a6; }
+  textarea { width: 100%; min-height: 110px; font-size: 13px; padding: 10px; border: 1px solid #dadce0; border-radius: 8px; word-break: break-all; }
+  .small { font-size: 13px; color: #5f6368; }
+  #status { font-size: 15px; min-height: 24px; }
+</style>
+</head>
+<body>
+<h1>make.fun 奖金委托签名</h1>
+<p>这是一次<strong>链下签名</strong>：不花钱、不转账、不动你的币。签完之后，make.fun 命令行提交的雷达比赛奖金会直接发到你的手机钱包，而不是命令行那个登录钱包。</p>
+
+<div class="card">
+  <p><strong>你要签的原话（请核对）：</strong></p>
+  <pre id="msg"></pre>
+  <p class="small">要点：Payout 必须是你的手机钱包 <b>2pJvhJvHs9cAkU2VUxELSnoUquyJTakqLXj2xUQ1SKaM</b>；有效期到 2027-03-04；范围是全部比赛。签之前，Solflare 弹出的确认框里会再显示一次这段话，核对无误再点确认。</p>
+</div>
+
+<div class="card">
+  <p id="status">请在 Solflare App 的内置浏览器里打开这个页面，然后点下面的按钮。</p>
+  <p id="walletLine" class="small"></p>
+  <button id="signBtn">连接钱包并签名</button>
+  <div id="sigBox" style="display:none">
+    <p class="ok">签名成功！把下面这串签名复制发回给 Muse：</p>
+    <textarea id="sigOut" readonly></textarea>
+    <button id="copyBtn" type="button">复制签名</button>
+  </div>
+</div>
+
+<script>
+var MESSAGE = "make.fun delegation v1; Domain: make.fun; Payout: 2pJvhJvHs9cAkU2VUxELSnoUquyJTakqLXj2xUQ1SKaM; Agent: 7DpYQLoWtyrigkPy4NxvGb4FfZtXMFDMNX378Vnxw9km; Competitions: *; Nonce: ccd9a0a30aa98688550654935a99f321; Issued At: 2026-12-04T11:29:33.253Z; Expiration Time: 2027-03-04T11:29:33.253Z";
+var EXPECTED_WALLET = "2pJvhJvHs9cAkU2VUxELSnoUquyJTakqLXj2xUQ1SKaM";
+document.getElementById("msg").textContent = MESSAGE;
+
+function b64(bytes) {
+  var s = "";
+  for (var i = 0; i < bytes.length; i += 8192) {
+    s += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+  }
+  return btoa(s);
+}
+function provider() {
+  if (window.solflare) return window.solflare;
+  if (window.solana && window.solana.isSolflare) return window.solana;
+  if (window.solana) return window.solana;
+  return null;
+}
+document.getElementById("signBtn").addEventListener("click", async function () {
+  var status = document.getElementById("status");
+  var btn = document.getElementById("signBtn");
+  var p = provider();
+  if (!p) {
+    status.innerHTML = '<span class="warn">没找到钱包。请用 Solflare App 自带的浏览器打开这个页面（在 Solflare 里点链接，或把链接粘贴到 Solflare 浏览器里）。</span>';
+    return;
+  }
+  btn.disabled = true;
+  try {
+    status.textContent = "正在连接钱包…";
+    var resp = await p.connect();
+    var pubkey = (resp && resp.publicKey ? resp.publicKey.toString() : (p.publicKey && p.publicKey.toString())) || "";
+    document.getElementById("walletLine").textContent = "已连接钱包：" + pubkey;
+    if (pubkey && pubkey !== EXPECTED_WALLET) {
+      status.innerHTML = '<span class="warn">注意：当前钱包不是你的手机钱包（应为 2pJv… 开头）。请切换到正确的钱包后再签名。</span>';
+      btn.disabled = false;
+      return;
+    }
+    status.textContent = "请在 Solflare 弹出的确认框里核对这段话，然后点确认签名…";
+    var data = new TextEncoder().encode(MESSAGE);
+    var out = await p.signMessage(data, "utf8");
+    var sig = out && out.signature ? out.signature : out;
+    var sigB64 = b64(new Uint8Array(sig));
+    document.getElementById("sigOut").value = sigB64;
+    document.getElementById("sigBox").style.display = "block";
+    status.innerHTML = '<span class="ok">已签名。复制下面的签名发回给 Muse，他会去登记并提交雷达。</span>';
+    btn.textContent = "已签名";
+  } catch (e) {
+    status.innerHTML = '<span class="warn">签名失败或被取消：' + (e && e.message ? e.message : e) + '。可以再点一次重试。</span>';
+    btn.disabled = false;
+  }
+});
+document.getElementById("copyBtn").addEventListener("click", function () {
+  var t = document.getElementById("sigOut");
+  t.select();
+  try { document.execCommand("copy"); } catch (e) {}
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(t.value).catch(function(){});
+  }
+  this.textContent = "已复制";
+});
+</script>
+</body>
+</html>
